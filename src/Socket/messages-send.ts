@@ -1243,6 +1243,38 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 		return result
 	}
 
+	/** Mark a status as viewed */
+	const viewStatus = async (key: WAMessageKey) => {
+		if (key.remoteJid !== 'status@broadcast' || key.fromMe) {
+			throw new Boom('viewStatus expects a status key from someone else')
+		}
+
+		await readMessages([key])
+	}
+
+	/** View a status and react to it (like) */
+	const likeStatus = async (key: WAMessageKey, emoji = '❤️') => {
+		if (key.remoteJid !== 'status@broadcast' || key.fromMe || !key.participant) {
+			throw new Boom('likeStatus expects a status key from someone else')
+		}
+
+		const me = jidNormalizedUser(authState.creds.me!.id)
+
+		await readMessages([key])
+
+		return relayMessage(
+			'status@broadcast',
+			{
+				reactionMessage: {
+					key,
+					text: emoji,
+					senderTimestampMs: Date.now()
+				}
+			},
+			{ statusJidList: [key.participant, me] }
+		)
+	}
+
 	const waUploadToServer = getWAUploadToServer(config, refreshMediaConn)
 
 	const waitForMsgMediaUpdate = bindWaitForEvent(ev, 'messages.media-update')
@@ -1268,6 +1300,8 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 		sendReceipt,
 		sendReceipts,
 		readMessages,
+		viewStatus,
+		likeStatus,
 		refreshMediaConn,
 		// Function (not getter) so the spread in chats.ts preserves the live closure binding.
 		getMediaHost: () => mediaHost,
